@@ -5,13 +5,21 @@
 let ctx = null;
 let master = null;
 let ambientOn = false;
+let muted = false;
+
+export function toggleMute() {
+  muted = !muted;
+  if (master) master.gain.value = muted ? 0 : 0.5;
+  return muted;
+}
+export function isMuted() { return muted; }
 
 export function ensureAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.5;
+    master.gain.value = muted ? 0 : 0.5;
     master.connect(ctx.destination);
     startAmbient();
   } catch (e) { ctx = null; }

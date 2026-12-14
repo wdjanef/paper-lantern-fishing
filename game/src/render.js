@@ -9,7 +9,7 @@ import {
 } from './engine.js';
 import {
   SPOTS, BAITS, UPGRADES, CAMPAIGN, SPECIES, RARITY_NAMES, RARITY_COLOURS,
-  spotById, baitById,
+  spotById, baitById, speciesById,
 } from './data.js';
 
 export const buttons = [];   // {x,y,w,h,id,label} rebuilt every frame
@@ -28,6 +28,16 @@ function text(ctx, s, x, y, size, colour, align, bold) {
   ctx.fillStyle = colour || '#fff';
   ctx.textAlign = align || 'left';
   ctx.textBaseline = 'middle';
+  ctx.fillText(s, x, y);
+}
+// Label drawn over a coloured bar: dark outline keeps it readable
+// whatever fraction of the bar is filled behind it.
+function barLabel(ctx, s, x, y) {
+  ctx.font = '700 12.5px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(6,12,28,0.9)'; ctx.lineWidth = 3.5;
+  ctx.strokeText(s, x, y);
+  ctx.fillStyle = '#fff3d6';
   ctx.fillText(s, x, y);
 }
 function button(ctx, x, y, w, h, id, label, active, colour) {
@@ -257,6 +267,31 @@ function fishShape(ctx, x, y, size, dir, wiggle, colour, alpha, glowFish, turtle
     ctx.quadraticCurveTo(36, 3, 20, 9);
     ctx.quadraticCurveTo(-6, 15, -28, 0);
     ctx.fill();
+    // pale belly + scale arcs so the fish reads as a fish, not a
+    // flat silhouette, even at cover-frame size
+    ctx.globalAlpha = alpha * 0.35;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-22, 4);
+    ctx.quadraticCurveTo(2, 14, 26, 5);
+    ctx.quadraticCurveTo(2, 8, -22, 4);
+    ctx.fill();
+    ctx.globalAlpha = alpha * 0.4;
+    ctx.strokeStyle = 'rgba(20,30,50,0.55)'; ctx.lineWidth = 1.3;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(-14 + i * 9, 0, 7.5, -1.15, 1.15);
+      ctx.stroke();
+    }
+    if (glowFish) {                                    // lantern patches
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = '#fff3d6';
+      for (const [px, py, pr] of [[-10, -5, 5], [6, 3, 6], [18, -4, 4]]) {
+        ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.62, 0.4, 0, 6.29); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour;
     ctx.globalAlpha = alpha * 0.75;                    // dorsal fin
     ctx.beginPath();
     ctx.moveTo(-8, -11); ctx.quadraticCurveTo(4, -22, 14, -10);
@@ -390,19 +425,19 @@ function fightHud(ctx, g) {
   const frac = Math.min(1, f.tension / cap);
   ctx.fillStyle = frac > 0.86 ? '#ff5252' : frac > 0.35 ? '#69f0ae' : '#90caf9';
   rr(ctx, x, ty, Math.max(10, w * frac), 22, 6); ctx.fill();
-  text(ctx, `TENSION 张力 ${Math.round(f.tension)}/${cap}`, x + 8, ty + 12, 14, '#fff3d6', 'left', true);
+  barLabel(ctx, `TENSION 张力 ${Math.round(f.tension)}/${cap}`, x + 8, ty + 12);
   // distance + stamina
   const dy = ty + 34;
   ctx.fillStyle = '#263238'; rr(ctx, x, dy, w * 0.62, 15, 5); ctx.fill();
   ctx.fillStyle = '#4fc3f7';
   rr(ctx, x, dy, Math.max(8, w * 0.62 * (1 - f.dist / 105)), 15, 5); ctx.fill();
-  text(ctx, `DISTANCE 距离 ${f.dist.toFixed(0)}m`, x + 8, dy + 8, 12.5, '#fff3d6', 'left', true);
+  barLabel(ctx, `DISTANCE 距离 ${f.dist.toFixed(0)}m`, x + 8, dy + 8);
   const sx = x + w * 0.66;
   ctx.fillStyle = '#263238'; rr(ctx, sx, dy, w * 0.34, 15, 5); ctx.fill();
   ctx.fillStyle = '#ffb74d';
   const stamMax = 55 + f.sp.fight * 42 + f.weight * 6;
   rr(ctx, sx, dy, Math.max(8, w * 0.34 * Math.max(0, f.stamina / stamMax)), 15, 5); ctx.fill();
-  text(ctx, 'FISH STAMINA 体力', sx + 8, dy + 8, 12.5, '#fff3d6', 'left', true);
+  barLabel(ctx, 'FISH STAMINA 体力', sx + 8, dy + 8);
 }
 
 function chargeHud(ctx, g) {
@@ -429,7 +464,9 @@ function ledgerPanel(ctx, g) {
   text(ctx, 'PAPER LANTERN NIGHT FISHING', x, 60, 11.5, '#90a4c8', 'left', true);
   const camp = CAMPAIGN[g.day - 1];
   text(ctx, `Day ${g.day}/3 · ${phase(g).name}`, x, 92, 17, '#fff', 'left', true);
-  text(ctx, g.weather.name, x + w, 92, 14, '#b3c6e8', 'right');
+  // today's weather and tomorrow's forecast, so bait/spot plans can
+  // be made a day ahead (rain bites fast, fog hides rarities)
+  text(ctx, `${g.weather.name} → ${g.weatherNext.name}`, x + w, 92, 12.5, '#b3c6e8', 'right');
   // goal progress
   const earned = g.earnedTotal + creelValue(g);
   ctx.fillStyle = '#1c2b4d'; rr(ctx, x, 108, w, 20, 6); ctx.fill();
@@ -442,13 +479,18 @@ function ledgerPanel(ctx, g) {
     ['Casts left 剩余竿数', `${g.castsLeft}`],
     ['Creel 鱼篓', `${g.creel.length}/${creelCap(g)} fish`],
     ['Creel value 篓中价值', `${creelValue(g)} coins`],
-    ['Streak 连钓', `${g.streak}${g.streak >= 3 ? '  (+' + Math.min(50, (g.streak - 1) * 5) + '% value)' : ''}`],
+    ['Streak 连钓', `${g.streak}${g.streak >= 3 ? '  (+' + Math.min(30, (g.streak - 1) * 3) + '% value)' : ''}`],
   ];
-  let y = 152;
+  if (g.bounty) {
+    const bsp = speciesById(g.bounty.species);
+    stats.push(['Bounty 悬赏', g.bounty.done ? `${bsp.cn} ✓ claimed`
+      : `${bsp.cn} +${g.bounty.bonus}c`]);
+  }
+  let y = 150;
   for (const [label, val] of stats) {
-    text(ctx, label, x, y, 15.5, '#b3c6e8');
-    text(ctx, val, x + w, y, 16.5, '#fff', 'right', true);
-    y += 27;
+    text(ctx, label, x, y, 15, '#b3c6e8');
+    text(ctx, val, x + w, y, 16, '#fff', 'right', true);
+    y += 24.5;
   }
   // spot + bait selectors
   y += 4;
@@ -490,7 +532,7 @@ function catchCard(ctx, g) {
   const c = g.lastCatch;
   if (!c) return;
   const x = 300, y = 150, w = 380, h = 210;
-  const pop = Math.min(1, (3.4 - g.catchTimer) * 4);
+  const pop = Math.min(1, (2.8 - g.catchTimer) * 4);
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   ctx.scale(0.85 + pop * 0.15, 0.85 + pop * 0.15);
@@ -543,7 +585,7 @@ function helpScreen(ctx, g) {
   ctx.fillRect(0, 0, PANEL_X, H);
   text(ctx, 'How to fish 玩法', 475, 56, 34, '#ffd54f', 'center', true);
   const lines = [
-    ['1. CAST 抛竿', 'Hold SPACE / mouse to charge, release to cast. Gold zone = far water, rarer fish.'],
+    ['1. CAST 抛竿', 'Hold SPACE / mouse to charge, release to cast. Gold zone = the rare lane; short = shallows.'],
     ['2. WAIT 等漂', 'Fish shadows circle the bobber. Small dips are nibbles — do not strike yet.'],
     ['3. HOOK 刺鱼', 'On the red ! and the big dip, press SPACE / click at once. Early = perfect +10%.'],
     ['4. FIGHT 拉锯', 'Hold to reel. When the fish RUNS, release or tension snaps the line.'],
@@ -551,9 +593,10 @@ function helpScreen(ctx, g) {
     ['5. SELL & UPGRADE 卖鱼升级', 'The ledger on the right always shows your catch and its worth.'],
     ['', 'Shop (B): sell the creel, buy rod / line / creel / lantern and better bait.'],
     ['SPOTS & TIME 钓点与时段', 'Reed Bay bites fast, Deep Pool hides rarities, Bridge Arch ambushes.'],
-    ['', 'Dawn→Noon→Dusk→Night changes what swims. Rain and fog change the odds.'],
-    ['GOAL 目标', '14 casts a day, 3 days. Earn 90 → 240 → 480 coins in total to win.'],
-    ['', 'Streaks add +5% value each. Release Grandpa Turtle to keep your streak.'],
+    ['', 'Dawn→Noon→Dusk→Night changes what swims. Epic fish after dark need lantern light.'],
+    ['', 'The ledger forecasts tomorrow\u2019s weather: rain bites fast, fog hides rarities.'],
+    ['GOAL 目标', '14 casts a day, 3 days. Earn 140 → 380 → 760 coins in total to win.'],
+    ['', 'Streaks +3% each. Daily bounty fish pays a bonus. M mutes. Click skips the catch card.'],
   ];
   let y = 112;
   for (const [head, body] of lines) {
@@ -615,9 +658,13 @@ function journalScreen(ctx, g) {
     fishShape(ctx, x + w / 2, y + 40, 1.05, 1, g.time * 5 + i,
       j ? sp.hue : '#26324e', j ? 1 : 0.85, j && sp.glow, sp.turtle);
     text(ctx, j ? `${sp.name}` : '???', x + w / 2, y + 78, 14.5, j ? '#fff' : '#5c6f96', 'center', true);
+    // undiscovered fish still hint where and when they swim, so the
+    // journal is a plan, not just a trophy shelf
+    const hintSpot = SPOTS.reduce((a, s) => (sp.spots[s.id] ?? 0) > (sp.spots[a.id] ?? 0) ? s : a, SPOTS[0]);
+    const hintPhase = Object.entries(sp.phases).sort((a, b) => b[1] - a[1])[0][0];
     text(ctx, j ? `${sp.cn} · ${'★'.repeat(sp.rarity)} · ×${j.count} · best ${j.best}kg`
-               : `${'★'.repeat(sp.rarity)} not yet caught`,
-      x + w / 2, y + 99, 12, j ? RARITY_COLOURS[sp.rarity] : '#5c6f96', 'center');
+               : `${'★'.repeat(sp.rarity)} ${hintSpot.name.split(' ')[0]} · ${hintPhase}`,
+      x + w / 2, y + 99, 12, j ? RARITY_COLOURS[sp.rarity] : '#7d90b8', 'center');
   });
   button(ctx, 375, H - 66, 200, 46, 'back', '← Back 返回', true);
 }
@@ -635,6 +682,7 @@ function dayEndScreen(ctx, g) {
     `Snapped 断线: ${g.snapped} · Escaped 跑鱼: ${g.escaped}`,
     total >= goal(g) ? 'Goal met! The lanterns burn brighter. 目标达成！'
                       : 'Short of the goal — tomorrow, fish smarter. 还差一点，明天再战。',
+    g.day < 3 ? `Tomorrow 明日天气: ${g.weatherNext.name}` : '',
   ];
   lines.forEach((s, i) => text(ctx, s, 475, 252 + i * 38, 18, '#dbe7ff', 'center', i === 4));
   button(ctx, 340, 478, 270, 54, 'nextday',
@@ -648,7 +696,7 @@ function endScreen(ctx, g, won) {
   text(ctx, won ? 'The tower festival is funded! 塔会办成了！' : 'The lanterns dim… 灯火暗了…',
     475, 238, 34, won ? '#ffd54f' : '#90a4c8', 'center', true);
   text(ctx, won ? 'Three days of night fishing paid the fee. The whole pond glows.'
-                : `You earned ${g.earnedTotal} of 480 coins. The fish will wait for you.`,
+                : `You earned ${g.earnedTotal} of ${CAMPAIGN[2].goal} coins. The fish will wait for you.`,
     475, 288, 17.5, '#dbe7ff', 'center');
   const found = Object.keys(g.journal).length;
   text(ctx, `Earned 累计: ${g.earnedTotal} coins · Caught 渔获: ${g.totalCaught} · Journal 图鉴: ${found}/${SPECIES.length} · Best streak: ${g.bestStreak}`,

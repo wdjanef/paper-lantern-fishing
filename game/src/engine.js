@@ -37,10 +37,11 @@ export function newGame() {
     log: [],                // display lines, newest first
     journal: {},            // speciesId -> {count, best}
     streak: 0, bestStreak: 0, totalCaught: 0, snapped: 0, escaped: 0,
+    bounty: null,           // {species, bonus, done} daily target fish
     weather: WEATHERS[0], weatherNext: WEATHERS[1],
     // cast / fight state
     mode: 'idle',           // idle | charging | flying | waiting | bite | fighting | caught
-    power: 0, powerDir: 1,
+    power: 0, powerDir: 1, castRareBoost: 1, castQuality: '',
     bobber: null,           // {x, y, vx, vy, landed, dip}
     shadows: [],            // ambient fish silhouettes
     suitor: null,           // the fish investigating the bobber
@@ -58,7 +59,7 @@ export function phase(g) { return PHASES[g.phaseIdx]; }
 export function creelCap(g) { return CREEL_BASE + g.upgrades.creel * 6; }
 export function creelValue(g) { return g.creel.reduce((s, c) => s + c.value, 0); }
 export function tensionCap(g) { return 100 + g.upgrades.line * 14; }
-export function reelSpeed(g) { return 15.5 * (1 + g.upgrades.rod * 0.18); }
+export function reelSpeed(g) { return 16.5 * (1 + g.upgrades.rod * 0.18); }
 export function goal(g) { return CAMPAIGN[g.day - 1].goal; }
 
 function banner(g, text, sub, colour) {
@@ -79,15 +80,24 @@ function splash(g, x, y, n, power) {
 }
 
 // Weighted species table for the current spot / phase / bait / weather.
+// Affinities are square-root compressed and the rare multiplier is
+// capped, so no single setup (deep pool + night + glow bait + fog)
+// can multiply its way to an epic-only pond. Epic fish after dark
+// also need lantern light: a paper lantern barely draws them, the
+// towerlight does. Cast quality (gold zone) feeds in via
+// g.castRareBoost, set when the cast is released.
 export function speciesWeights(g) {
   const spot = spotById(g.spot), bait = baitById(g.bait), ph = phase(g).id;
+  const rareMult = Math.min(2.2, spot.rare * bait.rare * g.weather.rare);
   return SPECIES.map(sp => {
-    let w = Math.pow(0.42, sp.rarity - 1) * 100;
-    w *= sp.spots[g.spot] ?? 0.22;
-    w *= sp.phases[ph] ?? 0.22;
-    if (sp.rarity >= 3) w *= spot.rare * bait.rare * g.weather.rare;
-    if (sp.glow && bait.id === 'glow') w *= 2.2;
-    if (sp.id === 'dragon') w *= 0.16;
+    let w = Math.pow(0.34, sp.rarity - 1) * 100;
+    w *= Math.sqrt(sp.spots[g.spot] ?? 0.22);
+    w *= Math.sqrt(sp.phases[ph] ?? 0.22);
+    if (sp.rarity >= 3) w *= rareMult * (g.castRareBoost || 1);
+    if (sp.glow && bait.id === 'glow') w *= 1.6;
+    if (sp.rarity >= 4 && ph === 'night') w *= 0.35 + 0.22 * g.upgrades.lantern;
+    if (sp.rarity >= 4 && ph === 'dusk') w *= 0.7 + 0.1 * g.upgrades.lantern;
+    if (sp.id === 'dragon') w *= 0.35;
     return { sp, w };
   });
 }
@@ -119,8 +129,14 @@ export function startDay(g, day) {
   g.weather = pick(WEATHERS);
   g.weatherNext = pick(WEATHERS);
   g.mode = 'idle'; g.bobber = null; g.fight = null; g.suitor = null;
+  // Daily bounty: one fine/rare species pays a bonus the first time
+  // it is landed today, so each day has a named quarry.
+  const quarry = SPECIES.filter(s => s.rarity === 2 || s.rarity === 3);
+  const bsp = pick(quarry);
+  g.bounty = { species: bsp.id, bonus: bsp.rarity * 20, done: false };
   spawnShadows(g);
-  banner(g, CAMPAIGN[day - 1].label, `Goal: earn ${goal(g)} coins in total · 目标累计 ${goal(g)} 金币`);
+  banner(g, CAMPAIGN[day - 1].label,
+    `Goal ${goal(g)} coins · Bounty: ${bsp.name} ${bsp.cn} +${g.bounty.bonus}c`);
   g.message = 'Hold SPACE or mouse to charge your cast. 按住空格/鼠标蓄力抛竿';
 }
 
@@ -138,6 +154,7 @@ export function beginCharge(g) {
   if (g.castsLeft <= 0) { endDay(g); return; }
   if (g.creel.length >= creelCap(g)) {
     g.message = 'Creel full! Open the shop (B) and sell. 鱼篓满了，去商店卖鱼 (B)';
+    banner(g, 'CREEL FULL 鱼篓满了', 'Sell in the shop (B) to keep fishing. 去商店卖鱼再继续', '#ef9a9a');
     sfx.denied(); return;
   }
   if (g.baitStock[g.bait] <= 0) {
@@ -151,12 +168,21 @@ export function releaseCast(g) {
   if (g.mode !== 'charging') return;
   const dist = 120 + (g.power / 100) * 520;         // px from the dock
   const tx = Math.min(PANEL_X - 40, DOCK_X + 60 + dist);
+  // Cast quality is real: the gold zone reaches the deep lane where
+  // rare fish cruise; a short cast only finds shallows commons, and
+  // an overpowered cast splashes past them and bites slower.
+  if (g.power >= 62 && g.power <= 86) { g.castQuality = 'gold'; g.castRareBoost = 1.55; }
+  else if (g.power > 86) { g.castQuality = 'far'; g.castRareBoost = 1.25; }
+  else if (g.power < 35) { g.castQuality = 'short'; g.castRareBoost = 0.65; }
+  else { g.castQuality = 'mid'; g.castRareBoost = 1; }
   g.bobber = { x: DOCK_X + 90, y: WATER_Y - 150, tx, t: 0, dur: 0.55 + g.power / 160, landed: false, dip: 0 };
   g.mode = 'flying';
   g.castsLeft--;
   if (g.bait !== 'worm') g.baitStock[g.bait]--;
   sfx.cast();
-  g.message = 'Watch the bobber… 盯住浮漂…';
+  g.message = g.castQuality === 'gold' ? 'Gold-zone cast! Rare lane. 金区抛竿！稀有鱼道'
+    : g.castQuality === 'short' ? 'Short cast — shallows only. 抛近了，只有浅水小鱼'
+    : 'Watch the bobber… 盯住浮漂…';
 }
 
 function landBobber(g) {
@@ -169,7 +195,10 @@ function landBobber(g) {
   const spot = spotById(g.spot), bait = baitById(g.bait);
   let biteRate = spot.bite * bait.bite * g.weather.bite;
   if (phase(g).id === 'night' || phase(g).id === 'dusk') biteRate *= 1 + g.upgrades.lantern * 0.2;
-  g.waitTimer = rr(2.2, 6.5) / biteRate;
+  if (g.castQuality === 'gold') biteRate *= 1.15;
+  if (g.castQuality === 'far') biteRate *= 0.88;
+  if (g.castQuality === 'short') biteRate *= 1.25;
+  g.waitTimer = rr(1.5, 4.4) / biteRate;
   // Choose the suitor: a shadow that will come and investigate.
   const sp = rollSpecies(g);
   g.suitor = {
@@ -190,6 +219,7 @@ export function pressAction(g) {
     startFight(g, perfect);
   } else if (g.mode === 'waiting') {
     // Struck too early: scare the fish off.
+    g.streak = 0;
     splash(g, g.bobber.x, WATER_Y, 10, 0.7);
     g.message = 'Too early! You scared it off. 太早了，把鱼吓跑了';
     sfx.escape();
@@ -229,18 +259,20 @@ function fightStep(g, dt, holding) {
                  : f.state === 'shake' ? rr(0.5, 0.9) : rr(0.9, 1.9);
     if (f.state === 'run') { sfx.run(); splash(g, f.fishX, WATER_Y, 8, 0.8); }
   }
-  const pull = f.sp.fight * (7 + f.weight * 1.6);
+  const pull = f.sp.fight * (5.5 + f.weight * 1.1);
   if (holding) {
     f.dist -= reelSpeed(g) * dt * (f.state === 'run' ? 0.25 : 1);
-    f.tension += (f.state === 'run' ? pull * 2.5 : f.state === 'shake' ? pull * 1.5 : pull * 0.55) * dt * 3.2;
+    f.tension += (f.state === 'run' ? pull * 2.5 : f.state === 'shake' ? pull * 1.5 : pull * 0.55) * dt * 2.6;
     if (rand() < dt * 14) sfx.reel();
   } else {
     f.tension -= 46 * dt;
-    if (f.state === 'run') f.dist += pull * 0.55 * dt;
+    // Run distance gain is capped: even the dragon cannot cross the
+    // whole pond in one surge, so a well-played fight stays winnable.
+    if (f.state === 'run') f.dist += Math.min(pull, 26) * 0.5 * dt;
   }
   // Keeping tension in the green zone tires the fish fastest.
   const inGreen = f.tension > cap * 0.35 && f.tension < cap * 0.78;
-  f.stamina -= dt * (inGreen ? 9.5 : holding ? 5 : 2.2);
+  f.stamina -= dt * (inGreen ? 11 : holding ? 6 : 2.6);
   if (f.stamina <= 0) { f.stamina = 0; f.state = 'rest'; f.stateTimer = Math.max(f.stateTimer, 0.4); }
   f.tension = Math.max(0, f.tension);
   f.dist = Math.min(112, f.dist);
@@ -256,9 +288,9 @@ function fightStep(g, dt, holding) {
     if (f.overTimer > 0.55) return snapLine(g);
   } else f.overTimer = Math.max(0, f.overTimer - dt * 2);
 
-  if (f.tension < 6 && f.dist > 12) {
+  if (f.tension < 5 && f.dist > 12) {
     f.slackTimer += dt;
-    if (f.slackTimer > 2.6) return escapeFish(g, 'Slack line — it shook the hook. 线太松，脱钩了');
+    if (f.slackTimer > 3.2) return escapeFish(g, 'Slack line — it shook the hook. 线太松，脱钩了');
   } else f.slackTimer = 0;
 
   if (f.dist > 110) return escapeFish(g, 'It ran to the deep and was gone. 它冲进深水跑了');
@@ -283,21 +315,27 @@ function escapeFish(g, why) {
 function landFish(g) {
   const f = g.fight, sp = f.sp;
   g.streak++; g.bestStreak = Math.max(g.bestStreak, g.streak); g.totalCaught++;
-  const streakBonus = 1 + Math.min(10, g.streak - 1) * 0.05;
+  const streakBonus = 1 + Math.min(10, g.streak - 1) * 0.03;
   let value = Math.round(sp.value * f.weight * streakBonus * (f.perfect ? 1.1 : 1));
   if (sp.turtle) value = 0;
+  let bountyHit = false;
+  if (g.bounty && !g.bounty.done && g.bounty.species === sp.id) {
+    value += g.bounty.bonus;
+    g.bounty.done = true;
+    bountyHit = true;
+  }
   const entry = { species: sp.id, weight: f.weight, value, perfect: f.perfect };
   if (!sp.turtle) g.creel.push(entry);
   const j = g.journal[sp.id] || { count: 0, best: 0 };
   j.count++; j.best = Math.max(j.best, f.weight); g.journal[sp.id] = j;
   g.lastCatch = { ...entry, sp, streak: g.streak };
-  g.catchTimer = 3.4;
+  g.catchTimer = 2.8;
   g.mode = 'caught';
   splash(g, DOCK_X + 90, WATER_Y, 30, 1.3);
   sfx.caught(sp.rarity);
   g.log.unshift({
     text: sp.turtle ? `Released ${sp.name} (+luck)` :
-      `${'★'.repeat(sp.rarity)} ${sp.name} ${f.weight}kg · ${value}c`,
+      `${'★'.repeat(sp.rarity)} ${sp.name} ${f.weight}kg · ${value}c${bountyHit ? ' BOUNTY!' : ''}`,
     colour: ['#fff', '#b0bec5', '#81c784', '#64b5f6', '#ce93d8', '#ffb300'][sp.rarity],
   });
   g.log = g.log.slice(0, 9);
@@ -305,8 +343,14 @@ function landFish(g) {
     : `${sp.name} ${sp.cn} — ${f.weight} kg, worth ${value} coins.`;
 }
 
+// Click / space during the catch card skips straight to the next cast.
+export function skipCatch(g) {
+  if (g.screen === 'play' && g.mode === 'caught') finishCast(g);
+}
+
 function finishCast(g) {
   g.mode = 'idle'; g.bobber = null; g.fight = null; g.suitor = null;
+  g.castRareBoost = 1; g.castQuality = '';
   advanceClock(g);
   spawnShadows(g);
   if (g.castsLeft <= 0 && g.screen === 'play') endDay(g);
@@ -424,15 +468,15 @@ export function update(g, dt, holding) {
     if (g.mode === 'waiting') {
       g.waitTimer -= dt;
       if (g.waitTimer <= 0) {
-        if (g.nibbles < 2 && rand() < 0.72) {
+        if (g.nibbles < 2 && rand() < 0.6) {
           g.nibbles++;
           b.dip = 9; sfx.nibble();
           g.ripples.push({ x: b.x, y: WATER_Y + 4, r: 5, life: 1.1 });
           g.message = 'Nibble… wait for the big dip. 试探中…等大黑漂';
-          g.waitTimer = rr(0.7, 1.9);
+          g.waitTimer = rr(0.55, 1.35);
         } else {
           g.mode = 'bite';
-          g.biteWindow = Math.max(0.55, 1.05 - g.suitor.sp.rarity * 0.09);
+          g.biteWindow = Math.max(0.62, 1.12 - g.suitor.sp.rarity * 0.09);
           g.biteTimer = g.biteWindow;
           b.dip = 22;
           splash(g, b.x, WATER_Y, 12, 0.9);

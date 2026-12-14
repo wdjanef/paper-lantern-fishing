@@ -3,10 +3,10 @@
 
 import {
   newGame, startRun, startDay, update, beginCharge, releaseCast,
-  pressAction, sellAll, buyUpgrade, buyBait, nextDay, setSeed,
+  pressAction, sellAll, buyUpgrade, buyBait, nextDay, setSeed, skipCatch,
 } from './engine.js';
 import { draw, buttons } from './render.js';
-import { ensureAudio, sfx } from './audio.js';
+import { ensureAudio, sfx, toggleMute } from './audio.js';
 import { SPOTS, BAITS, speciesById } from './data.js';
 
 const canvas = document.getElementById('game');
@@ -36,6 +36,7 @@ function pressDown() {
   if (g.screen !== 'play') return;
   if (g.mode === 'idle') beginCharge(g);
   else if (g.mode === 'bite' || g.mode === 'waiting') pressAction(g);
+  else if (g.mode === 'caught') skipCatch(g);
 }
 function pressUp() {
   if (!holding) return;
@@ -117,6 +118,9 @@ addEventListener('keydown', ev => {
   } else if (k === 'h' || k === '?') {
     if (g.screen === 'help') g.screen = g.prevScreen;
     else { g.prevScreen = g.screen; g.screen = 'help'; }
+  } else if (k === 'm') {
+    ensureAudio();
+    g.message = toggleMute() ? 'Sound off 静音' : 'Sound on 声音开';
   } else if (k === 'escape') {
     if (g.screen === 'help' || g.screen === 'shop' || g.screen === 'journal') {
       g.screen = g.prevScreen === 'title' ? 'title' : 'play';
@@ -138,10 +142,11 @@ function seedLedger() {
     { species: 'redtail', weight: 1.84, value: 53, perfect: false },
     { species: 'perch', weight: 1.12, value: 42, perfect: true },
     { species: 'crucian', weight: 0.66, value: 12, perfect: false },
-    { species: 'bream', weight: 1.47, value: 62, perfect: false },
+    { species: 'bream', weight: 1.47, value: 52, perfect: false },
   ];
+  g.bounty = { species: 'eel', bonus: 60, done: false };
   g.log = [
-    { text: '★★ Goldenfin Bream 1.47kg · 62c', colour: '#81c784' },
+    { text: '★★ Goldenfin Bream 1.47kg · 52c', colour: '#81c784' },
     { text: '★★ Bamboo Perch 1.12kg · 42c', colour: '#81c784' },
     { text: '★★ Redtail Carp 1.84kg · 53c', colour: '#81c784' },
     { text: '★ Azure Crucian 0.66kg · 12c', colour: '#b0bec5' },

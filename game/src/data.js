@@ -21,9 +21,9 @@ export const BAITS = [
   { id: 'worm',    name: 'Earthworm 蚯蚓',   price: 0,  rare: 1.0, bite: 1.0,
     blurb: 'Free from the garden. Everything eats it, nothing dreams of it.' },
   { id: 'scent',   name: 'Scent Dough 香饵', price: 6,  rare: 1.5, bite: 1.2,
-    blurb: 'Sesame and river-mud dough. Draws pickier mouths from further away.' },
+    blurb: 'Sesame dough. Draws pickier mouths.' },
   { id: 'glow',    name: 'Glow Lure 灵光饵', price: 16, rare: 2.4, bite: 1.05,
-    blurb: 'A lantern-moth lure that shines under water. Night rarities cannot resist.' },
+    blurb: 'Shines underwater. Night rarities bite.' },
 ];
 
 // fight: stamina & pull strength. value: coins per kg. weight: kg range.
@@ -38,32 +38,32 @@ export const SPECIES = [
   { id: 'grass',    name: 'Grass Carp', cn: '草鱼',        rarity: 1, weight: [0.8, 3.2],   value: 12,
     fight: 0.8, hue: '#9ccc65', spots: { reed: 2.5, bridge: 1 }, phases: { noon: 2.5, dawn: 1.5 },
     note: 'A green torpedo that grazes the reed roots all morning.' },
-  { id: 'redtail',  name: 'Redtail Carp', cn: '红尾鲤',   rarity: 2, weight: [0.6, 2.6],   value: 26,
+  { id: 'redtail',  name: 'Redtail Carp', cn: '红尾鲤',   rarity: 2, weight: [0.6, 2.6],   value: 24,
     fight: 1.0, hue: '#e57373', spots: { reed: 1.5, bridge: 2, deep: 1 }, phases: { dusk: 2.5, dawn: 1.5 },
     note: 'Its tail writes red calligraphy on the dusk water.' },
-  { id: 'perch',    name: 'Bamboo Perch', cn: '竹影鲈',   rarity: 2, weight: [0.4, 1.8],   value: 34,
+  { id: 'perch',    name: 'Bamboo Perch', cn: '竹影鲈',   rarity: 2, weight: [0.4, 1.8],   value: 30,
     fight: 1.1, hue: '#66bb6a', spots: { bridge: 2.5, reed: 1 }, phases: { dawn: 2, dusk: 2 },
     note: 'Striped like bamboo shadow. Strikes the instant it decides.' },
-  { id: 'bream',    name: 'Goldenfin Bream', cn: '金鳍鲷', rarity: 2, weight: [0.5, 2.2],   value: 38,
+  { id: 'bream',    name: 'Goldenfin Bream', cn: '金鳍鲷', rarity: 2, weight: [0.5, 2.2],   value: 32,
     fight: 1.0, hue: '#ffd54f', spots: { deep: 1.5, bridge: 1.5 }, phases: { dusk: 3, noon: 1 },
     note: 'Fins edged with sunset. The market pays for the colour alone.' },
-  { id: 'catfish',  name: 'Moon Catfish', cn: '月光鲶',   rarity: 2, weight: [1.0, 4.5],   value: 30,
+  { id: 'catfish',  name: 'Moon Catfish', cn: '月光鲶',   rarity: 2, weight: [1.0, 4.5],   value: 24,
     fight: 1.3, hue: '#90a4ae', spots: { deep: 2.5, bridge: 1 }, phases: { night: 3, dusk: 1.5 },
     note: 'Whiskers reading the dark. Heavy, patient, suddenly violent.' },
-  { id: 'mandarin', name: 'Mist Mandarin', cn: '雾鳞鳜',   rarity: 3, weight: [0.6, 2.4],   value: 62,
+  { id: 'mandarin', name: 'Mist Mandarin', cn: '雾鳞鳜',   rarity: 3, weight: [0.6, 2.4],   value: 44,
     fight: 1.4, hue: '#a1887f', spots: { bridge: 2.5, deep: 1.5 }, phases: { dawn: 2.5, night: 1.5 },
     note: 'A mottled ambush in the arch shade. Prized on every table.' },
-  { id: 'grouper',  name: 'Bridge Grouper', cn: '桥洞石斑', rarity: 3, weight: [1.2, 5.0], value: 58,
+  { id: 'grouper',  name: 'Bridge Grouper', cn: '桥洞石斑', rarity: 3, weight: [1.2, 5.0], value: 40,
     fight: 1.7, hue: '#8d6e63', spots: { bridge: 3 }, phases: { noon: 1.5, dusk: 2, night: 1.5 },
     note: 'Lives in one hole under the arch and defends it like rent.' },
-  { id: 'eel',      name: 'Deep Pool Eel', cn: '深潭鳗',   rarity: 3, weight: [0.8, 3.6],   value: 66,
+  { id: 'eel',      name: 'Deep Pool Eel', cn: '深潭鳗',   rarity: 3, weight: [0.8, 3.6],   value: 44,
     fight: 1.6, hue: '#5e7a8a', spots: { deep: 3 }, phases: { night: 3, dusk: 1.5 },
     note: 'A ribbon of cold muscle. It runs in long, spiralling pulls.' },
-  { id: 'koi',      name: 'Lantern Koi', cn: '纸灯锦鲤',   rarity: 4, weight: [1.5, 5.5],   value: 120,
+  { id: 'koi',      name: 'Lantern Koi', cn: '纸灯锦鲤',   rarity: 4, weight: [1.5, 5.5],   value: 76,
     fight: 1.9, hue: '#ffb74d', glow: true, spots: { reed: 1.2, deep: 1.2, bridge: 1.2 },
     phases: { night: 3, dusk: 2 },
     note: 'Scales lit from inside, like the lanterns on the dock. Lucky.' },
-  { id: 'trout',    name: 'Stardust Trout', cn: '星屑鳟',  rarity: 4, weight: [0.7, 2.8],   value: 135,
+  { id: 'trout',    name: 'Stardust Trout', cn: '星屑鳟',  rarity: 4, weight: [0.7, 2.8],   value: 86,
     fight: 2.0, hue: '#b39ddb', glow: true, spots: { deep: 2, bridge: 1 },
     phases: { night: 3.5 },
     note: 'Speckled with fallen starlight. Only the deep pool at night.' },
@@ -72,7 +72,7 @@ export const SPECIES = [
     phases: { noon: 2.5, dawn: 1.5 },
     note: 'Older than the tower. Release him for luck: +1 streak, no coins.' },
   { id: 'dragon',   name: 'Dragon Koi of the Ninth Tower', cn: '九塔龙鲤', rarity: 5,
-    weight: [4.0, 11.0], value: 320, fight: 2.8, hue: '#ff8a65', glow: true,
+    weight: [4.0, 11.0], value: 180, fight: 2.8, hue: '#ff8a65', glow: true,
     spots: { deep: 1.6, bridge: 0.8 }, phases: { night: 3, dusk: 1.2 },
     note: 'The legend under the tower. One catch pays the whole season.' },
 ];
@@ -92,7 +92,7 @@ export const UPGRADES = [
     blurb: 'Creel capacity +6 fish per tier.' },
   { id: 'lantern', name: 'Lantern 灯笼', max: 3, base: 50,
     tiers: ['Paper 纸灯', 'Bright 明灯', 'Twin-lamp 双灯', 'Towerlight 塔灯'],
-    blurb: 'Night & dusk bite rate +20% per tier.' },
+    blurb: 'Night bite +20%/tier; bright light draws epic fish after dark.' },
 ];
 
 export const WEATHERS = [
@@ -103,13 +103,13 @@ export const WEATHERS = [
 ];
 
 export const CAMPAIGN = [
-  { day: 1, goal: 90,  label: 'Day 1 — Mend the dock roof 修屋顶' },
-  { day: 2, goal: 240, label: 'Day 2 — Restock the lantern oil 买灯油' },
-  { day: 3, goal: 480, label: 'Day 3 — The tower festival fee 塔会会费' },
+  { day: 1, goal: 140, label: 'Day 1 — Mend the dock roof 修屋顶' },
+  { day: 2, goal: 380, label: 'Day 2 — Restock the lantern oil 买灯油' },
+  { day: 3, goal: 760, label: 'Day 3 — The tower festival fee 塔会会费' },
 ];
 
 export const CASTS_PER_DAY = 14;
-export const CREEL_BASE = 10;
+export const CREEL_BASE = 12;
 
 export function speciesById(id) { return SPECIES.find(s => s.id === id); }
 export function spotById(id) { return SPOTS.find(s => s.id === id); }
